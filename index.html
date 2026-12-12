@@ -94,8 +94,12 @@ const pol=(deg,r)=>[r*Math.cos(deg*Math.PI/180),r*Math.sin(deg*Math.PI/180)];
 const PX=-320;                       // shaft axis x
 const UNITS=[-140,-100,-60,-20,20,60,100,140]; // 8 shaft z positions
 const NU=UNITS.length;
-const SHAFT_R=6, SHAFT_D=150, W_R=5, W_H=46, TRAVEL=100, BED=5;
-const PIT={x0:PX,x1:-245,z0:-164,z1:164,depth:158};
+// 25 m drop with 4:1 pulley blocks: each weight is ~4x heavier, the rope at the drum still moves 100 m,
+// so drums, gearboxes and generators see the same pull and speed as the 100 m design.
+const SHAFT_R=11.5, W_R=10, W_H=47.5, TRAVEL=25, BED=5, REEV=4, FALLS=24;
+const SHAFT_D=Math.ceil(BED+1+TRAVEL+W_H+3);   // 82 m
+const W_MASS=37300e3;                           // kg per weight (20 m x 47.5 m, 2.5 t/m3)
+const PIT={x0:PX,x1:-245,z0:-164,z1:164,depth:SHAFT_D+8};
 const G_ACC=1.62;
 // reactor sits between the plant (north end z≈150) and the solar field (z≈340+)
 const RX=-352, RZ=262;
@@ -403,30 +407,40 @@ function buildPlant(){
     // ---- shaft (lining, rails, crushable bed, collar)
     const lining=mesh(new THREE.CylinderGeometry(SHAFT_R,SHAFT_R,SHAFT_D,56,1,true),liningMat,false,true);lining.position.set(PX,G-SHAFT_D/2,uz);scene.add(lining);
     const bed=mesh(new THREE.CylinderGeometry(SHAFT_R-.05,SHAFT_R-.05,BED,40),bedMat,false,true);bed.position.set(PX,G-SHAFT_D+BED/2,uz);scene.add(bed);
-    rails.forEach(a=>{const r=mesh(new THREE.BoxGeometry(.35,SHAFT_D,.35),railMat,false,true);r.position.set(PX+Math.cos(a)*5.72,G-SHAFT_D/2,uz+Math.sin(a)*5.72);scene.add(r);
-      for(let y=10;y<SHAFT_D;y+=15){const l=mesh(new THREE.BoxGeometry(.15,.6,.15),railLed,false,false);l.position.set(PX+Math.cos(a+.07)*5.85,G-y,uz+Math.sin(a+.07)*5.85);scene.add(l);}});
-    const collar=mesh(new THREE.LatheGeometry([[SHAFT_R,-1],[SHAFT_R,2.4],[7.2,2.6],[9.6,2.2],[10.6,.2],[11,-.5]].map(([r,y])=>new THREE.Vector2(r,y)),64),collarMat);collar.position.set(PX,G,uz);scene.add(collar);
+    rails.forEach(a=>{const r=mesh(new THREE.BoxGeometry(.35,SHAFT_D,.35),railMat,false,true);r.position.set(PX+Math.cos(a)*(SHAFT_R-.28),G-SHAFT_D/2,uz+Math.sin(a)*(SHAFT_R-.28));scene.add(r);
+      for(let y=10;y<SHAFT_D;y+=12){const l=mesh(new THREE.BoxGeometry(.15,.6,.15),railLed,false,false);l.position.set(PX+Math.cos(a+.04)*(SHAFT_R-.15),G-y,uz+Math.sin(a+.04)*(SHAFT_R-.15));scene.add(l);}});
+    const collar=mesh(new THREE.LatheGeometry([[SHAFT_R,-1],[SHAFT_R,2.4],[SHAFT_R+1.2,2.6],[SHAFT_R+3.6,2.2],[SHAFT_R+4.6,.2],[SHAFT_R+5,-.5]].map(([r,y])=>new THREE.Vector2(r,y)),72),collarMat);collar.position.set(PX,G,uz);scene.add(collar);
     // inspection cameras at the collar
-    [30,150,270].forEach(d=>{const a=d*Math.PI/180;const c=new THREE.Group();c.position.set(PX+Math.cos(a)*6.6,G+2.8,uz+Math.sin(a)*6.6);
+    [30,150,270].forEach(d=>{const a=d*Math.PI/180;const c=new THREE.Group();c.position.set(PX+Math.cos(a)*(SHAFT_R+.6),G+2.8,uz+Math.sin(a)*(SHAFT_R+.6));
       c.add(mesh(new THREE.BoxGeometry(.5,.35,.35),M.white));const lens=mesh(new THREE.CylinderGeometry(.1,.12,.2,12),M.window);lens.position.y=-.25;c.add(lens);
       const l=mesh(new THREE.SphereGeometry(.05,6,4),M.red,false,false);l.position.set(.2,.2,0);c.add(l);scene.add(c);});
     // ---- weight: sintered regolith blocks inside a steel cage
     const w=new THREE.Group();scene.add(w);U.weight=w;
     w.add(mesh(new THREE.CylinderGeometry(W_R-.15,W_R-.15,W_H,48).translate(0,W_H/2,0),M.block));
-    for(let i=0;i<16;i++){const a=i/16*Math.PI*2;const b=mesh(new THREE.BoxGeometry(.22,W_H,.22),M.galv);b.position.set(Math.cos(a)*W_R,W_H/2,Math.sin(a)*W_R);w.add(b);}
-    for(let h=0;h<=W_H;h+=W_H/7){const t=mesh(new THREE.TorusGeometry(W_R,.18,6,48),M.galv);t.rotation.x=Math.PI/2;t.position.y=h;w.add(t);}
-    const cap=mesh(new THREE.CylinderGeometry(W_R,W_R,.6,48),M.darkSteel);cap.position.y=W_H+.3;w.add(cap);
-    const yoke=mesh(new THREE.BoxGeometry(2,1.4,5),M.yellow);yoke.position.y=W_H+1.3;w.add(yoke);
-    rails.forEach(a=>{const sh=mesh(new THREE.BoxGeometry(.8,1.2,.8),M.yellow);sh.position.set(Math.cos(a)*5.25,W_H-1,Math.sin(a)*5.25);w.add(sh);const sh2=sh.clone();sh2.position.y=1;w.add(sh2);});
-    // ---- headframe (25 m galvanized steel)
+    for(let i=0;i<28;i++){const a=i/28*Math.PI*2;const b=mesh(new THREE.BoxGeometry(.26,W_H,.26),M.galv);b.position.set(Math.cos(a)*W_R,W_H/2,Math.sin(a)*W_R);w.add(b);}
+    for(let h=0;h<=W_H+.01;h+=W_H/8){const t=mesh(new THREE.TorusGeometry(W_R,.2,6,64),M.galv);t.rotation.x=Math.PI/2;t.position.y=h;w.add(t);}
+    const cap=mesh(new THREE.CylinderGeometry(W_R,W_R,.6,64),M.darkSteel);cap.position.y=W_H+.3;w.add(cap);
+    const yoke=mesh(new THREE.BoxGeometry(7,1.4,6),M.yellow);yoke.position.y=W_H+1.3;w.add(yoke);
+    rails.forEach(a=>{const sh=mesh(new THREE.BoxGeometry(1.2,1.4,1.2),M.yellow);sh.position.set(Math.cos(a)*(W_R+.5),W_H-1,Math.sin(a)*(W_R+.5));w.add(sh);const sh2=sh.clone();sh2.position.y=1;w.add(sh2);});
+    // ---- headframe (25 m galvanized steel, wide base straddling the 23 m shaft)
     const hf=new THREE.Group();hf.position.set(PX,G,uz);scene.add(hf);
-    const B=6.2,T=2.8,H=25;const corner=(s,y)=>[[s,s],[s,-s],[-s,-s],[-s,s]].map(([x,z])=>new V3(x,y,z));
+    const B=13.2,T=3.6,H=25;const corner=(s,y)=>[[s,s],[s,-s],[-s,-s],[-s,s]].map(([x,z])=>new V3(x,y,z));
     const levels=[0,5,10,15,20,25].map(y=>corner(lerp(B,T,y/H),y));
-    for(let k=0;k<4;k++){beam(levels[0][k],levels[5][k],.55,M.galv,hf);
-      for(let l=1;l<6;l++)beam(levels[l][k],levels[l][(k+1)%4],.3,M.galv,hf);
-      for(let l=0;l<5;l++){beam(levels[l][k],levels[l+1][(k+1)%4],.18,M.galv,hf);beam(levels[l][(k+1)%4],levels[l+1][k],.18,M.galv,hf);}}
-    const deck=mesh(new THREE.BoxGeometry(7,.5,7),M.galv);deck.position.y=H;hf.add(deck);
-    [-1,1].forEach(s=>{beam(new V3(-17,0,s*4.5),new V3(-2.6,H-1,s*2.6),.5,M.galv,hf);beam(new V3(-17,0,s*4.5),new V3(-6,9,s*4.5*.75+s*.6),.25,M.galv,hf);});
+    for(let k=0;k<4;k++){beam(levels[0][k],levels[5][k],.6,M.galv,hf);
+      for(let l=1;l<6;l++)beam(levels[l][k],levels[l][(k+1)%4],.32,M.galv,hf);
+      for(let l=0;l<5;l++){beam(levels[l][k],levels[l+1][(k+1)%4],.2,M.galv,hf);beam(levels[l][(k+1)%4],levels[l+1][k],.2,M.galv,hf);}}
+    const deck=mesh(new THREE.BoxGeometry(8.5,.5,8.5),M.galv);deck.position.y=H;hf.add(deck);
+    [-1,1].forEach(s=>{beam(new V3(-27,0,s*6),new V3(-3.4,H-1,s*3.4),.55,M.galv,hf);beam(new V3(-27,0,s*6),new V3(-11,9,s*6*.75+s*.9),.28,M.galv,hf);});
+    // ---- 4:1 pulley blocks: fixed crown block under the deck, travelling block on the weight's yoke
+    U.blocks=[];const fallX=[-2.1,-.7,.7,2.1],fallZ=[-1.25,1.25];
+    const crown=new THREE.Group();crown.position.set(0,H-2.2,0);hf.add(crown);
+    crown.add(mesh(new THREE.BoxGeometry(6.4,.9,4.2).translate(0,1.3,0),M.darkSteel));
+    const tblock=new THREE.Group();tblock.position.y=W_H+2.6;w.add(tblock);
+    tblock.add(mesh(new THREE.BoxGeometry(6.4,.9,4.2).translate(0,-1.3,0),M.yellow));
+    [crown,tblock].forEach(g=>fallZ.forEach(z=>[-1.4,1.4].forEach(x=>{const sv=new THREE.Group();sv.position.set(x,0,z);g.add(sv);
+      sv.add(mesh(new THREE.TorusGeometry(.7,.14,8,28),M.steel));for(let i=0;i<4;i++){const sp=mesh(new THREE.BoxGeometry(.08,1.3,.08),M.darkSteel);sp.rotation.z=i/4*Math.PI;sv.add(sp);}
+      const ax=mesh(new THREE.CylinderGeometry(.22,.22,.5,12).rotateX(Math.PI/2),M.gold);sv.add(ax);U.blocks.push(sv);})));
+    U.falls=[];fallZ.forEach(z=>fallX.forEach(x=>{const v=mesh(new THREE.CylinderGeometry(.07,.07,1,6).translate(0,.5,0),M.rope,false,false);v.position.set(PX+x,0,uz+z);scene.add(v);U.falls.push(v);}));
     // sheaves
     U.sheaves=[];
     [-1.25,1.25].forEach(zo=>{const sv=new THREE.Group();sv.position.set(-3,H+3.6,zo);hf.add(sv);
@@ -437,14 +451,15 @@ function buildPlant(){
       const post=mesh(new THREE.BoxGeometry(.6,3.6,.5),M.galv);post.position.set(-3,H+1.8,zo+(zo>0?.7:-.7));hf.add(post);
       U.sheaves.push(sv);});
     // ---- wire ropes: 6 parallel ropes
+    // lead lines: crown block -> head sheaves -> winch drum (the only rope run that reaches the drum)
     U.ropeV=[];const ropeZ=[-1.55,-1.25,-.95,.95,1.25,1.55];
-    const drumTop=new V3(PX-26,G+5.7,uz);const shTop=new V3(PX-3,G+H+6.6,uz);
-    ropeZ.forEach(rz=>{const v=mesh(new THREE.CylinderGeometry(.07,.07,1,6).translate(0,.5,0),M.rope,false,false);v.position.set(PX,0,uz+rz);scene.add(v);U.ropeV.push(v);
+    const drumTop=new V3(PX-36,G+5.7,uz);const shTop=new V3(PX-3,G+H+6.6,uz);
+    ropeZ.forEach(rz=>{const v=mesh(new THREE.CylinderGeometry(.07,.07,1,6).translate(0,.5,0),M.rope,false,false);v.position.set(PX,G+H-.9,uz+rz);v.scale.y=4.5;scene.add(v);U.ropeV.push(v);
       beam(new V3(shTop.x,shTop.y,uz+rz),new V3(drumTop.x,drumTop.y,uz+rz*.9),.14,M.rope,scene);
       const arc=mesh(new THREE.TorusGeometry(3,.07,4,24,Math.PI/2),M.rope,false,false);arc.position.set(PX-3,G+H+3.6,uz+rz);scene.add(arc);
       const arc2=mesh(new THREE.TorusGeometry(3,.07,4,16,Math.PI*.35),M.rope,false,false);arc2.position.set(PX-3,G+H+3.6,uz+rz);arc2.rotation.z=Math.PI/2;scene.add(arc2);});
     // ---- machine house (pressurized, insulated)
-    const mh=new THREE.Group();mh.position.set(PX-30,G,uz);scene.add(mh);U.house=mh;
+    const mh=new THREE.Group();mh.position.set(PX-40,G,uz);scene.add(mh);U.house=mh;
     {const fl=mesh(new THREE.BoxGeometry(14,.3,16),M.concrete);fl.position.y=.15;mh.add(fl);}
     [[.5,9,16,-6.75,4.8,0,M.brick],[.5,9,16,6.75,4.8,0,wallMat],[14,9,.5,0,4.8,7.75,M.brick],[14,9,.5,0,4.8,-7.75,wallMat],[14.4,.5,16.4,0,9.5,0,roofMat]].forEach(([a,b,c,x,y,z,m])=>{const q=mesh(new THREE.BoxGeometry(a,b,c),m);q.position.set(x,y,z);q.renderOrder=6;mh.add(q);});
     // roof radiators (heat leaves only by radiation)
@@ -475,7 +490,7 @@ function buildPlant(){
       for(let k=0;k<6;k++){const lm=new THREE.MeshStandardMaterial({color:0,emissive:k%3?0x3d9bff:0x35ff8a,emissiveIntensity:3});const l=mesh(new THREE.BoxGeometry(.04,.07,.07),lm,false,false);l.position.set(-5.47,1.2+Math.floor(k/3)*.18,z-.5+(k%3)*.5);mh.add(l);U.leds.push(lm);}}
     const iL=new THREE.PointLight(0xdfe9ff,60,24,2);iL.position.set(0,8.2,0);mh.add(iL);
     // pit (cutaway) light for this shaft
-    if(ui%2==0){const pl=new THREE.PointLight(0xe4ecff,0,0,2);pl.position.set(PX+24,G-80,uz+20);scene.add(pl);U.pitLight=pl;}
+    if(ui%2==0){const pl=new THREE.PointLight(0xe4ecff,0,0,2);pl.position.set(PX+30,G-SHAFT_D*.55,uz+20);scene.add(pl);U.pitLight=pl;}
     S.units.push(U);
   });
   // ---- cutaway section walls (only shown in cutaway)
@@ -490,7 +505,7 @@ function buildPlant(){
   const s2=mesh(new THREE.PlaneGeometry(w,D),M.strata,false,true);s2.position.set(PX+w/2,yM,PIT.z1);s2.rotation.y=Math.PI;sec.add(s2);
   const s3=mesh(new THREE.PlaneGeometry(PIT.z1-PIT.z0,D),M.strata,false,true);s3.position.set(PIT.x1,yM,0);s3.rotation.y=-Math.PI/2;sec.add(s3);
   const fl=mesh(new THREE.PlaneGeometry(w,PIT.z1-PIT.z0),M.strata,false,true);fl.rotation.x=-Math.PI/2;fl.position.set(PX+w/2,G-D,0);sec.add(fl);
-  // 100 m travel dimension line on the section face
+  // 25 m travel dimension line on the section face
   {const x=PX+.3,z=(UNITS[2]+UNITS[3])/2,y0=G-SHAFT_D+BED+1,y1=y0+TRAVEL;const lm=new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:.85});
     const pts=[new V3(x,y0,z),new V3(x,y1,z),new V3(x,y0,z-2),new V3(x,y0,z+2),new V3(x,y1,z-2),new V3(x,y1,z+2)];
     sec.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([pts[0],pts[1],pts[2],pts[3],pts[4],pts[5]]),lm));S.dimMid=new V3(x,(y0+y1)/2,z);}
@@ -502,20 +517,20 @@ function buildPlant(){
     const rl=new THREE.PointLight(0xdfe8ff,25,20,2);rl.position.set(1,0,0);g.add(rl);
     scene.add(g);S.robot=g;}
   // ---- physics-check ghost (free fall beside shaft 1)
-  {const gx=PX+20,gz=UNITS[0];const g=new THREE.Group();g.visible=false;scene.add(g);S.ghost={group:g,x:gx,z:gz,t:0};
+  {const gx=PX+34,gz=UNITS[0];const g=new THREE.Group();g.visible=false;scene.add(g);S.ghost={group:g,x:gx,z:gz,t:0};
     const gm=new THREE.MeshBasicMaterial({color:0xff5a4a,transparent:true,opacity:.18,depthWrite:false});
     const gw=new THREE.Mesh(new THREE.CylinderGeometry(W_R,W_R,W_H,32).translate(0,W_H/2,0),gm);
     const ge=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.CylinderGeometry(W_R,W_R,W_H,16,4).translate(0,W_H/2,0)),new THREE.LineBasicMaterial({color:0xff7a6a,transparent:true,opacity:.8}));
     const gb=new THREE.Group();gb.add(gw,ge);g.add(gb);S.ghost.body=gb;
     const tube=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.CylinderGeometry(SHAFT_R,SHAFT_R,SHAFT_D,12,1,true)),new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:.18}));
     tube.position.set(gx,G-SHAFT_D/2,gz);g.add(tube);
-    S.ghost.ticks=[];for(let k=1;k<=11;k++){const r=new THREE.Mesh(new THREE.TorusGeometry(SHAFT_R+.4,.12,4,40),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0}));r.rotation.x=Math.PI/2;
-      r.position.set(gx,G-44-.5*G_ACC*k*k,gz);g.add(r);S.ghost.ticks.push(r);}
+    S.ghost.ticks=[];const gTop=G-SHAFT_D+BED+1+TRAVEL;for(let k=1;k<=Math.floor(Math.sqrt(2*TRAVEL/G_ACC));k++){const r=new THREE.Mesh(new THREE.TorusGeometry(SHAFT_R+.4,.12,4,48),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0}));r.rotation.x=Math.PI/2;
+      r.position.set(gx,gTop-.5*G_ACC*k*k,gz);g.add(r);S.ghost.ticks.push(r);}
     const fl=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xffb080,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,opacity:0}));fl.scale.set(30,30,1);fl.position.set(gx,G-SHAFT_D+BED,gz);g.add(fl);S.ghost.flash=fl;}
   // ---- power cables + energy pulses
-  const bx=PX-41;
+  const bx=PX-51;
   const busXZ=[[bx,-165],[bx,180]];scene.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(groundPath(lineXZ(...busXZ,10),.5)),60,.16,6),M.rubber,false,true));
-  UNITS.forEach(uz=>{const p=groundPath([[bx,uz],[PX-37,uz]],.5);scene.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p),4,.12,6),M.rubber));});
+  UNITS.forEach(uz=>{const p=groundPath([[bx,uz],[PX-47,uz]],.5);scene.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p),4,.12,6),M.rubber));});
   const comb=[-276,334];const cbox=mesh(new THREE.BoxGeometry(3,2,2),M.steel);cbox.position.set(comb[0],height(...comb)+1,comb[1]);scene.add(cbox);
   // solar → (around the reactor's east side) → bus; reactor conversion module → bus
   const solXZ=[...lineXZ(comb,[-268,300],6),...lineXZ([-268,300],[-268,205]).slice(1),...lineXZ([-268,205],[bx,182]).slice(1),...lineXZ([bx,182],[bx,-165],8).slice(1)];
@@ -541,14 +556,15 @@ function buildLabels(){
   const wTop=i=>new V3(PX+1,state.wb+W_H+1,U[i].z), wMid=i=>new V3(PX+5,state.wb+W_H*.5,U[i].z);
   S.labels=[
     {k:'GRAVITY',v:'1.62 m/s²',x:'vacuum · no air resistance',a:()=>new V3(PX,G+31,UNITS[0]),o:[-150,-90]},
-    {k:'VERTICAL TRAVEL',v:'100 m',a:()=>S.dimMid,o:[-170,-40],under:true},
-    {k:'WEIGHTS',v:'8 × ~9,000 t sintered regolith',x:'~72,000 t in total · 10 m × 46 m each',a:()=>wMid(3),o:[150,-70],under:true},
-    {k:'LOWERING / RAISING SPEED',v:'9.3 mm/s ↓ · 2.8 mm/s ↑',a:()=>wTop(4),o:[150,-50],under:true},
-    {k:'OUTPUT POWER',v:'1,000 kW for 3 hours',x:'8 units × ~150 kW motor-generator',a:()=>new V3(PX-30,G+12,UNITS[2]),o:[-150,-80]},
-    {k:'DISCHARGE EFFICIENCY',v:'~92%',x:'generator 95% × sheaves & cables 98% × bearings 99%',a:()=>new V3(PX-30,G+10,UNITS[5]),o:[-170,70]},
+    {k:'VERTICAL TRAVEL',v:'25 m',x:'rope at the drum still moves 100 m (4:1)',a:()=>S.dimMid,o:[-170,-40],under:true},
+    {k:'WEIGHTS',v:'8 × ~37,300 t sintered regolith',x:'~298,000 t in total · 20 m × 47.5 m each',a:()=>wMid(3),o:[150,-70],under:true},
+    {k:'LOWERING / RAISING SPEED',v:'2.3 mm/s ↓ · 0.7 mm/s ↑',x:'rope at the drum: 9.3 / 2.8 mm/s',a:()=>wTop(4),o:[150,-50],under:true},
+    {k:'PULLEY BLOCKS',v:'4:1 block and tackle',x:'60.4 MN load on 24 rope falls · drum still pulls ~15 MN',a:()=>new V3(PX,G+23,UNITS[4]),o:[150,-90]},
+    {k:'OUTPUT POWER',v:'1,000 kW for 3 hours',x:'8 units × ~150 kW motor-generator · unchanged',a:()=>new V3(PX-40,G+12,UNITS[2]),o:[-150,-80]},
+    {k:'DISCHARGE EFFICIENCY',v:'~89%',x:'generator 95% × sheaves, blocks & ropes 95% × bearings 99%',a:()=>new V3(PX-40,G+10,UNITS[5]),o:[-170,70]},
     {k:'MATERIAL SOURCE',v:'Local regolith · no water used',a:()=>new V3(PX+8,G+2,UNITS[6]),o:[120,60]},
     {k:'FISSION REACTOR',v:'Pininfarina TL-40',x:'~400 kWe · powers the 8 units · between the solar field and the plant',a:()=>new V3(RX,SITES.reactor.h+18,RZ),o:[-120,-90]},
-    {k:'FREE-FALL COMPARISON',v:'18 m/s at the bottom after ~11 s',x:'',a:()=>new V3(S.ghost.x+5,S.ghost.y+W_H*.5,S.ghost.z),o:[170,-30],phys:true},
+    {k:'FREE-FALL COMPARISON',v:'9.0 m/s at the bottom after ~5.6 s',x:'',a:()=>new V3(S.ghost.x+5,S.ghost.y+W_H*.5,S.ghost.z),o:[170,-30],phys:true},
   ];
   const box=document.getElementById('labels');
   S.labels.forEach(l=>{l.el=document.createElement('div');l.el.className='lbl';l.el.innerHTML=`<div class="k">${l.k}</div><div class="v">${l.v}</div>${l.x!==undefined?`<div class="x">${l.x}</div>`:''}`;box.appendChild(l.el);l.xe=l.el.querySelector('.x');});
@@ -560,10 +576,10 @@ const wBottom=f=>G-SHAFT_D+BED+1+f*TRAVEL;
 const U2=()=>S.units[3].z;
 const shots=[
   {name:'01 · ESTABLISHING — SOLAR FIELD, PININFARINA TL-40 REACTOR AND EIGHT HEADFRAMES ON THE SUNLIT RIM',dur:16,mode:1,cut:0,pose:t=>{const e=ease(t);return {p:new V3(lerp(PX+190,PX+150,e),G+lerp(135,105,e),lerp(640,580,e)),q:new V3(PX-50,G,lerp(170,40,e))};}},
-  {name:'02 · HEADFRAME — SHEAVES AND TAUT WIRE ROPES',dur:13,mode:1,cut:0,pose:t=>{const e=ease(t);return {p:new V3(lerp(PX+60,PX+16,e),G+lerp(45,31,e),lerp(U2()+70,U2()+22,e)),q:new V3(PX-6,G+24,U2())};}},
-  {name:'03 · SHAFT CUTAWAY — BRAKED DESCENT (DISCHARGE)',dur:15,mode:-1,cut:1,set:.97,pose:t=>{const y=state.wb+W_H*.5;return {p:new V3(PX+46,y+14,U2()+34),q:new V3(PX,y-4,U2())};}},
-  {name:'04 · MACHINE HOUSE — WINCH DRUM, GEARBOX, MOTOR-GENERATOR',dur:14,mode:-1,cut:1,set:.7,pose:t=>{const c=new V3(PX-26,G+3.5,U2()+1.5);const a=lerp(-.95,.35,ease(t));return {p:c.clone().add(new V3(Math.cos(a)*15,6,Math.sin(a)*15)),q:c};}},
-  {name:'05 · PHYSICS CHECK — BRAKED DESCENT vs FREE FALL',dur:16,mode:-1,cut:1,phys:true,set:.6,pose:t=>({p:new V3(PX+150,G-72+6*t,UNITS[0]+96),q:new V3(PX+10,G-74,UNITS[0]+4)})},
+  {name:'02 · HEADFRAME — 4:1 PULLEY BLOCKS, SHEAVES AND TAUT WIRE ROPES',dur:13,mode:1,cut:0,pose:t=>{const e=ease(t);return {p:new V3(lerp(PX+95,PX+58,e),G+lerp(40,20,e),lerp(U2()+90,U2()+52,e)),q:new V3(PX-2,G+13,U2())};}},
+  {name:'03 · SHAFT CUTAWAY — BRAKED DESCENT (DISCHARGE)',dur:15,mode:-1,cut:1,set:.97,pose:t=>{const y=state.wb+W_H*.5;return {p:new V3(PX+70,y+22,U2()+58),q:new V3(PX,y+3,U2())};}},
+  {name:'04 · MACHINE HOUSE — WINCH DRUM, GEARBOX, MOTOR-GENERATOR',dur:14,mode:-1,cut:1,set:.7,pose:t=>{const c=new V3(PX-36,G+3.5,U2()+1.5);const a=lerp(-.95,.35,ease(t));return {p:c.clone().add(new V3(Math.cos(a)*15,6,Math.sin(a)*15)),q:c};}},
+  {name:'05 · PHYSICS CHECK — BRAKED DESCENT vs FREE FALL',dur:16,mode:-1,cut:1,phys:true,set:.6,pose:t=>({p:new V3(PX+72,G-28+5*t,UNITS[0]+70),q:new V3(PX+20,G-42,UNITS[0]+6)})},
   {name:'06 · FULL PLANT — CHARGING, WEIGHTS RISING',dur:16,mode:1,cut:1,set:.08,pose:t=>{const e=ease(t);return {p:new V3(lerp(PX+70,PX+330,e),G+lerp(30,190,e),lerp(-40,-330,e)),q:new V3(PX-20,G-lerp(60,15,e),lerp(0,110,e))};}},
 ];
 function startShot(i){state.prevP.copy(camera.position);state.prevQ.copy(state.lookQ);state.shot=i;state.shotT=0;const s=shots[i];
@@ -601,21 +617,23 @@ function updateLabels(){
   svg.innerHTML=html;
 }
 function updateLive(){
-  const f=state.f,g=state.g;const E=NU*9000e3*G_ACC*TRAVEL*f/3.6e9; // MWh stored
-  const rising=g>.02,falling=g<-.02;const speed=rising?2.78*g:falling?9.26*-g:0;
-  const P=rising?352*g:falling?1000*-g:0;
+  const f=state.f,g=state.g;const E=NU*W_MASS*G_ACC*TRAVEL*f/3.6e9; // MWh stored
+  const rising=g>.02,falling=g<-.02;const speed=rising?2.78/REEV*g:falling?9.26/REEV*-g:0;
+  const P=rising?376*g:falling?1000*-g:0;const load=W_MASS*G_ACC/1e6;
   liveEl.innerHTML=
-   `HEIGHT OF WEIGHTS <b>${(f*TRAVEL).toFixed(1)} m / 100 m</b><span class="lvl"><i style="width:${f*100}%"></i></span><br>`+
-   `STORED ENERGY <b>${E.toFixed(2)} MWh / 3.26</b><br>`+
-   `DELIVERABLE (92%) <b>${(E*.92).toFixed(2)} MWh</b><br>`+
-   `SPEED <b>${speed.toFixed(1)} mm/s ${rising?'▲':falling?'▼':'·'}</b><br>`+
+   `HEIGHT OF WEIGHTS <b>${(f*TRAVEL).toFixed(1)} m / ${TRAVEL} m</b><span class="lvl"><i style="width:${f*100}%"></i></span><br>`+
+   `STORED ENERGY <b>${E.toFixed(2)} MWh / 3.36</b><br>`+
+   `DELIVERABLE (89%) <b>${(E*.893).toFixed(2)} MWh</b><br>`+
+   `WEIGHT SPEED <b>${speed.toFixed(2)} mm/s ${rising?'▲':falling?'▼':'·'}</b><br>`+
+   `ROPE SPEED AT DRUM <b>${(speed*REEV).toFixed(1)} mm/s</b><br>`+
    `${falling?'GENERATOR OUTPUT':'MOTOR INPUT'} <b>${P.toFixed(0)} kW</b><br>`+
-   `CABLE TENSION / UNIT <b>14.7 MN · taut</b><hr>`+
-   `ENERGY PER TONNE · 100 m <b>162 kJ · 0.045 kWh</b><br>`+
-   `STORED / DELIVERED <b>~3.26 / 3.0 MWh</b><br>`+
-   `CHARGING <b>~3.52 MWh · 352 kW · 10 h</b><br>`+
+   `LOAD / UNIT <b>${load.toFixed(1)} MN · ${FALLS} falls × ${(load/FALLS).toFixed(1)} MN</b><br>`+
+   `DRUM PULL / UNIT <b>${(load/REEV).toFixed(1)} MN · 4:1 pulleys</b><hr>`+
+   `ENERGY PER TONNE · ${TRAVEL} m <b>40.5 kJ · 0.011 kWh</b><br>`+
+   `STORED / DELIVERED <b>~3.36 / 3.0 MWh</b><br>`+
+   `CHARGING <b>~3.76 MWh · 376 kW · 10 h</b><br>`+
    `CHARGING SOURCE <b>Pininfarina TL-40 ~400 kWe + solar</b><br>`+
-   `ROUND-TRIP EFFICIENCY <b>~85%</b><br>`+
+   `ROUND-TRIP EFFICIENCY <b>~80%</b><br>`+
    `LUNAR GRAVITY <b>1.62 m/s²</b>`;
 }
 
@@ -634,9 +652,10 @@ function tick(){
   hemi.intensity=.15+.1*cs;
   // weights, ropes, drums, sheaves
   const ropeSpeed=(g>0?g*.00278:g*.00926)*state.warp; // m/s (time-lapsed), + = rope wound in
-  S.units.forEach((U,i)=>{U.weight.position.set(PX,state.wb,U.z);const top=state.wb+W_H+2;
-    U.ropeV.forEach(r=>{r.position.y=top;r.scale.y=G+25+3.6-top;});
+  S.units.forEach((U,i)=>{U.weight.position.set(PX,state.wb,U.z);const bot=state.wb+W_H+2.6,top=G+25-2.2;
+    U.falls.forEach(r=>{r.position.y=bot;r.scale.y=top-bot;});
     U.drum.rotation.z+=ropeSpeed/2.2*dt;U.sheaves.forEach(s=>s.rotation.z-=ropeSpeed/3*dt);U.fan.rotation.z+=ropeSpeed/2.2*dt*12;
+    U.blocks.forEach((s,k)=>s.rotation.z+=(k%2?1:-1)*ropeSpeed/.7*dt*.5);
     U.leds.forEach((m,k)=>m.emissiveIntensity=(Math.sin(t*(1.3+k*.37)+k+i)>.2)?3:.4);
     if(U.pitLight)U.pitLight.intensity=5000*cs;});
   // energy pulses
@@ -645,7 +664,7 @@ function tick(){
   // solar panels track the Sun
   const az=Math.atan2(sunDir.x,sunDir.z)+Math.sin(t*.05)*.03;S.panels.forEach(p=>p.rotation.y=az);
   // robot climbs a guide rail in shaft 2 (far-side rail at 225°)
-  {const a=225*Math.PI/180,y=G-75+55*Math.sin(t*.05);S.robot.position.set(PX+Math.cos(a)*5.1,y,S.units[1].z+Math.sin(a)*5.1);S.robot.rotation.y=-a;}
+  {const a=205*Math.PI/180,y=G-SHAFT_D/2+(SHAFT_D/2-8)*Math.sin(t*.05);S.robot.position.set(PX+Math.cos(a)*(SHAFT_R-.7),y,S.units[1].z+Math.sin(a)*(SHAFT_R-.7));S.robot.rotation.y=-a;}
   S.beacon.material.emissiveIntensity=(t%2)<.15?6:.3;
   S.frostMat.uniforms.time.value=t;S.frostMat.uniforms.px.value=renderer.getPixelRatio()*stage.clientHeight/1080;
   // physics check ghost: real-time free fall, 1.62 m/s², no air
@@ -654,7 +673,7 @@ function tick(){
     gh.y=top-.5*G_ACC*tt*tt;gh.body.position.set(gh.x,gh.y,gh.z);const v=G_ACC*tt;
     gh.ticks.forEach((r,k)=>r.material.opacity=tt>=k+1?.75:0);
     gh.flash.material.opacity=gh.t>=tf?Math.max(0,1-(gh.t-tf)*1.2):0;
-    const L=S.labels.find(l=>l.phys);if(L.xe)L.xe.textContent=gh.t<tf?`t = ${tt.toFixed(1)} s · v = ${v.toFixed(1)} m/s · braked weight moved ${(tt*9.26).toFixed(0)} mm`:`impact at ${v.toFixed(1)} m/s — energy lost, not used for generation`;
+    const L=S.labels.find(l=>l.phys);if(L.xe)L.xe.textContent=gh.t<tf?`t = ${tt.toFixed(1)} s · v = ${v.toFixed(1)} m/s · braked weight moved ${(tt*9.26/REEV).toFixed(0)} mm`:`impact at ${v.toFixed(1)} m/s — energy lost, not used for generation`;
     if(gh.t>tf+3.5)gh.t=0;}
   // ballistic dust kicked up by the astronauts
   const D=S.dust;D.timer-=dt;if(D.timer<0){D.timer=1.6+rand()*2.2;const a=S.astro[rand()<.5?0:1].position;
@@ -673,7 +692,7 @@ function tick(){
   else if(g<-.5){mt.textContent='▼ DISCHARGING · GENERATING';mt.style.color='#4ff2ff';}
   else{mt.textContent=state.f>=1&&state.modeTarget>0?'■ STANDBY · FULLY CHARGED':state.f<=0&&state.modeTarget<0?'■ STANDBY · FULLY DISCHARGED':'⇅ BRAKES HOLDING · MODE CHANGE';mt.style.color='#fff';}
   bar.style.width=(state.f*100)+'%';bar.style.background=state.modeTarget>0?'#ffb547':'#4ff2ff';
-  sub.textContent=state.modeTarget>0?'PININFARINA TL-40 + SURPLUS SOLAR → MOTORS → 8 × 9,000 t RAISED':'GENERATORS BRAKE THE DESCENT → 1,000 kW TO SETTLEMENT';
+  sub.textContent=state.modeTarget>0?'PININFARINA TL-40 + SURPLUS SOLAR → MOTORS → 4:1 PULLEYS → 8 × 37,300 t RAISED 25 m':'GENERATORS BRAKE THE DESCENT → 1,000 kW TO SETTLEMENT';
   $('clock').innerHTML=state.modeTarget>0?`T+ ${hms(state.f*36000)}<small>OF 10:00:00 CHARGE</small>`:`T+ ${hms((1-state.f)*10800)}<small>OF 03:00:00 DISCHARGE</small>`;
   updateLabels();liveTimer-=dt;if(liveTimer<0){liveTimer=.2;updateLive();}
   renderer.render(scene,camera);requestAnimationFrame(tick);
