@@ -2,7 +2,7 @@
 
 Real-time 3D simulation (Three.js / WebGL) of a gravity energy storage plant on the rim of a small crater at the lunar south pole. Eight 9,000 t sintered-regolith weights are raised in 150 m shafts to store energy and lowered under generator braking to deliver it. No water, pipes or turbines.
 
-Site layout along the rim: **solar field → fission reactor → 8 gravity storage units**. The reactor (~400 kWe) sits between the solar field and the plant and powers the units.
+Site layout along the rim: **solar field → Pininfarina TL-40 fission reactor → 8 gravity storage units**. The TL-40 (~400 kWe) sits between the solar field and the plant and powers the units.
 
 - 8 units: 12 m × 150 m shafts, 10 m × 46 m weights, 100 m travel, 25 m headframes, 6 wire ropes each
 - Weights: 8 × ~9,000 t (~72,000 t in total)

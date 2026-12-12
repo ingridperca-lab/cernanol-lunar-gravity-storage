@@ -547,7 +547,7 @@ function buildLabels(){
     {k:'OUTPUT POWER',v:'1,000 kW for 3 hours',x:'8 units × ~150 kW motor-generator',a:()=>new V3(PX-30,G+12,UNITS[2]),o:[-150,-80]},
     {k:'DISCHARGE EFFICIENCY',v:'~92%',x:'generator 95% × sheaves & cables 98% × bearings 99%',a:()=>new V3(PX-30,G+10,UNITS[5]),o:[-170,70]},
     {k:'MATERIAL SOURCE',v:'Local regolith · no water used',a:()=>new V3(PX+8,G+2,UNITS[6]),o:[120,60]},
-    {k:'FISSION REACTOR',v:'~400 kWe · powers the 8 units',x:'between the solar field and the plant · radiators edge-on to the Sun',a:()=>new V3(RX,SITES.reactor.h+18,RZ),o:[-120,-90]},
+    {k:'FISSION REACTOR',v:'Pininfarina TL-40',x:'~400 kWe · powers the 8 units · between the solar field and the plant',a:()=>new V3(RX,SITES.reactor.h+18,RZ),o:[-120,-90]},
     {k:'FREE-FALL COMPARISON',v:'18 m/s at the bottom after ~11 s',x:'',a:()=>new V3(S.ghost.x+5,S.ghost.y+W_H*.5,S.ghost.z),o:[170,-30],phys:true},
   ];
   const box=document.getElementById('labels');
@@ -559,7 +559,7 @@ const state={cine:true,shot:0,shotT:0,prevP:new V3(),prevQ:new V3(),lookQ:new V3
 const wBottom=f=>G-SHAFT_D+BED+1+f*TRAVEL;
 const U2=()=>S.units[3].z;
 const shots=[
-  {name:'01 · ESTABLISHING — SOLAR FIELD, REACTOR AND EIGHT HEADFRAMES ON THE SUNLIT RIM',dur:16,mode:1,cut:0,pose:t=>{const e=ease(t);return {p:new V3(lerp(PX+190,PX+150,e),G+lerp(135,105,e),lerp(640,580,e)),q:new V3(PX-50,G,lerp(170,40,e))};}},
+  {name:'01 · ESTABLISHING — SOLAR FIELD, PININFARINA TL-40 REACTOR AND EIGHT HEADFRAMES ON THE SUNLIT RIM',dur:16,mode:1,cut:0,pose:t=>{const e=ease(t);return {p:new V3(lerp(PX+190,PX+150,e),G+lerp(135,105,e),lerp(640,580,e)),q:new V3(PX-50,G,lerp(170,40,e))};}},
   {name:'02 · HEADFRAME — SHEAVES AND TAUT WIRE ROPES',dur:13,mode:1,cut:0,pose:t=>{const e=ease(t);return {p:new V3(lerp(PX+60,PX+16,e),G+lerp(45,31,e),lerp(U2()+70,U2()+22,e)),q:new V3(PX-6,G+24,U2())};}},
   {name:'03 · SHAFT CUTAWAY — BRAKED DESCENT (DISCHARGE)',dur:15,mode:-1,cut:1,set:.97,pose:t=>{const y=state.wb+W_H*.5;return {p:new V3(PX+46,y+14,U2()+34),q:new V3(PX,y-4,U2())};}},
   {name:'04 · MACHINE HOUSE — WINCH DRUM, GEARBOX, MOTOR-GENERATOR',dur:14,mode:-1,cut:1,set:.7,pose:t=>{const c=new V3(PX-26,G+3.5,U2()+1.5);const a=lerp(-.95,.35,ease(t));return {p:c.clone().add(new V3(Math.cos(a)*15,6,Math.sin(a)*15)),q:c};}},
@@ -614,7 +614,7 @@ function updateLive(){
    `ENERGY PER TONNE · 100 m <b>162 kJ · 0.045 kWh</b><br>`+
    `STORED / DELIVERED <b>~3.26 / 3.0 MWh</b><br>`+
    `CHARGING <b>~3.52 MWh · 352 kW · 10 h</b><br>`+
-   `CHARGING SOURCE <b>reactor ~400 kWe + solar</b><br>`+
+   `CHARGING SOURCE <b>Pininfarina TL-40 ~400 kWe + solar</b><br>`+
    `ROUND-TRIP EFFICIENCY <b>~85%</b><br>`+
    `LUNAR GRAVITY <b>1.62 m/s²</b>`;
 }
@@ -673,7 +673,7 @@ function tick(){
   else if(g<-.5){mt.textContent='▼ DISCHARGING · GENERATING';mt.style.color='#4ff2ff';}
   else{mt.textContent=state.f>=1&&state.modeTarget>0?'■ STANDBY · FULLY CHARGED':state.f<=0&&state.modeTarget<0?'■ STANDBY · FULLY DISCHARGED':'⇅ BRAKES HOLDING · MODE CHANGE';mt.style.color='#fff';}
   bar.style.width=(state.f*100)+'%';bar.style.background=state.modeTarget>0?'#ffb547':'#4ff2ff';
-  sub.textContent=state.modeTarget>0?'REACTOR + SURPLUS SOLAR → MOTORS → 8 × 9,000 t RAISED':'GENERATORS BRAKE THE DESCENT → 1,000 kW TO SETTLEMENT';
+  sub.textContent=state.modeTarget>0?'PININFARINA TL-40 + SURPLUS SOLAR → MOTORS → 8 × 9,000 t RAISED':'GENERATORS BRAKE THE DESCENT → 1,000 kW TO SETTLEMENT';
   $('clock').innerHTML=state.modeTarget>0?`T+ ${hms(state.f*36000)}<small>OF 10:00:00 CHARGE</small>`:`T+ ${hms((1-state.f)*10800)}<small>OF 03:00:00 DISCHARGE</small>`;
   updateLabels();liveTimer-=dt;if(liveTimer<0){liveTimer=.2;updateLive();}
   renderer.render(scene,camera);requestAnimationFrame(tick);
