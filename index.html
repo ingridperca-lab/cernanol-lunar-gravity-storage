@@ -92,13 +92,16 @@ const earthDir=new V3(-0.35,1.06*Math.tan(6*Math.PI/180),-1).normalize();
 const pol=(deg,r)=>[r*Math.cos(deg*Math.PI/180),r*Math.sin(deg*Math.PI/180)];
 // plant layout
 const PX=-320;                       // shaft axis x
-const UNITS=[-66,-22,22,66];         // shaft z positions
+const UNITS=[-140,-100,-60,-20,20,60,100,140]; // 8 shaft z positions
+const NU=UNITS.length;
 const SHAFT_R=6, SHAFT_D=150, W_R=5, W_H=46, TRAVEL=100, BED=5;
-const PIT={x0:PX,x1:-245,z0:-92,z1:92,depth:158};
+const PIT={x0:PX,x1:-245,z0:-164,z1:164,depth:158};
 const G_ACC=1.62;
+// reactor sits between the plant (north end z≈150) and the solar field (z≈340+)
+const RX=-352, RZ=262;
 
 const craters=[];
-const SITES={plant:{x:-338,z:0,r:102},reactor:{x:420,z:-1000,r:70},settle:{x:-560,z:-700,r:55}};
+const SITES={plant:{x:-345,z:0,r:180,rx:62,rz:178},reactor:{x:RX,z:RZ,r:62},settle:{x:-560,z:-700,r:55}};
 for(let i=0;i<170;i++){const x=(rand()*2-1)*2400,z=(rand()*2-1)*2400,cr=6+Math.pow(rand(),2.6)*70;
   if(Math.hypot(x,z)<R+70+cr*1.8)continue;let bad=false;for(const k in SITES){const s=SITES[k];if(Math.hypot(x-s.x,z-s.z)<s.r+cr*1.8+40)bad=true;}
   if(!bad)craters.push({x,z,r:cr,d:cr*.2});}
@@ -118,7 +121,9 @@ function baseHeight(x,z){
 for(const k in SITES)SITES[k].h=baseHeight(SITES[k].x,SITES[k].z);
 const G=SITES.plant.h; // plant ground level
 function height(x,z){let h=baseHeight(x,z);
-  for(const k in SITES){const s=SITES[k];const d=Math.hypot(x-s.x,z-s.z);if(d<s.r+30){const w=1-smooth(clamp((d-s.r)/30,0,1));h=lerp(h,s.h,w);}}
+  for(const k in SITES){const s=SITES[k];
+    if(s.rx){const q=Math.hypot((x-s.x)/s.rx,(z-s.z)/s.rz);if(q<1.5){const w=1-smooth(clamp((q-1)/.45,0,1));h=lerp(h,s.h,w);}continue;}
+    const d=Math.hypot(x-s.x,z-s.z);if(d<s.r+30){const w=1-smooth(clamp((d-s.r)/30,0,1));h=lerp(h,s.h,w);}}
   return h;}
 
 // ---------------------------------------------------------------- textures
@@ -238,7 +243,7 @@ async function build(){
       for(const uz of UNITS)if(Math.hypot(x-PX,z-uz)<SHAFT_R+.3)inHole[k]=1;
       const r=Math.hypot(x,z);let g=.40+.07*fbm(x/90,z/90,3)+.03*fbm(x/400,z/400,2);let c=[g,g*.985,g*.955];
       if(r<FR+22){const ice=smooth(clamp((fbm(x/16+3,z/16,3)-.02)*3.5,0,1))*(r<FR?1:clamp((FR+22-r)/22,0,1));c=[lerp(c[0],.78,ice*.75),lerp(c[1],.83,ice*.75),lerp(c[2],.9,ice*.75)];}
-      const dp=Math.hypot(x-SITES.plant.x,z);if(dp<SITES.plant.r){const w=.10*(1-dp/SITES.plant.r);c=c.map(v=>v-w);} // graded, compacted pad
+      const dp=Math.hypot((x-SITES.plant.x)/SITES.plant.rx,z/SITES.plant.rz);if(dp<1){const w=.10*(1-dp);c=c.map(v=>v-w);} // graded, compacted pad
       col[k*3]=c[0];col[k*3+1]=c[1];col[k*3+2]=c[2];
       let maxT=-1,d=3;const y0=y+.5;
       while(d<3200){const hs=hm(x+sdx*d,z+sdz*d);if(hs<-1e8)break;const t=(hs-y0)/d;if(t>maxT){maxT=t;if(maxT>tanEl+.02)break;}d+=1.5+d*.03;}
@@ -327,8 +332,8 @@ function makeAstronaut(){
 function buildEnv(){
   // solar field on the sunlit rim
   S.panels=[];const mastPos=[];
-  for(let a=128;a<=160;a+=4.5)mastPos.push(pol(a,318),pol(a+2.2,342));
-  for(let a=200;a<=232;a+=4.5)mastPos.push(pol(a,318),pol(a+2.2,342));
+  // solar field north of the reactor: plant → reactor → solar field
+  for(let i=0;i<6;i++)for(let j=0;j<5;j++)mastPos.push([-292-i*24,345+j*26+(i%2)*13]);
   mastPos.forEach(([x,z])=>{const y=height(x,z);const g=new THREE.Group();g.position.set(x,y,z);
     g.add(mesh(new THREE.BoxGeometry(1.4,.8,1.4).translate(0,.2,0),M.concrete));
     g.add(mesh(new THREE.CylinderGeometry(.2,.28,15,10).translate(0,7.5,0),M.steel));
@@ -344,15 +349,25 @@ function buildEnv(){
       const feed=mesh(new THREE.CylinderGeometry(.06,.06,s*.9),M.steel);feed.rotation.x=Math.PI/2;feed.position.z=s*.4;d.add(dish,feed);
       d.lookAt(new V3(x,y+h,z).add(earthDir.clone().applyAxisAngle(new V3(0,1,0),(i-1)*.04)));g.add(d);});
     const bc=mesh(new THREE.SphereGeometry(.25,8,6),M.red,false,false);bc.position.y=32.3;g.add(bc);S.beacon=bc;scene.add(g);}
-  // reactor ~1 km away
-  {const s=SITES.reactor;const g=new THREE.Group();g.position.set(s.x,s.h,s.z);
-    g.add(mesh(new THREE.LatheGeometry([[22,0],[26,0],[28,6],[26,10],[22,10],[19,4]].map(([r,y])=>new THREE.Vector2(r,y)),64),M.concrete));
-    g.add(mesh(new THREE.CylinderGeometry(7,8,12,32).translate(0,6,0),M.steel));
-    g.add(mesh(new THREE.SphereGeometry(7,32,12,0,Math.PI*2,0,Math.PI/2).translate(0,12,0),M.white));
-    for(let i=0;i<8;i++){const a=i/8*Math.PI*2+.2;const p=new THREE.Group();p.rotation.y=-a;g.add(p);
-      const panel=mesh(new THREE.BoxGeometry(30,14,.4),M.white);panel.position.set(46,10,0);p.add(panel);
-      const boom=mesh(new THREE.BoxGeometry(18,.6,.6),M.steel);boom.position.set(23,8,0);p.add(boom);}
-    const rl=mesh(new THREE.SphereGeometry(.6,8,6),M.red,false,false);rl.position.y=19.5;g.add(rl);scene.add(g);}
+  // fission reactor between the solar field and the gravity plant (powers the 8 units)
+  {const s=SITES.reactor;const g=new THREE.Group();g.position.set(s.x,s.h,s.z);S.reactor=g;
+    g.add(mesh(new THREE.LatheGeometry([[13,-.5],[22,-.5],[21,3],[18,8.5],[14.5,8.5],[13,6]].map(([r,y])=>new THREE.Vector2(r,y)),64),M.concrete)); // regolith shielding berm
+    g.add(mesh(new THREE.CylinderGeometry(6,6.5,11,32).translate(0,5.5,0),M.steel));
+    g.add(mesh(new THREE.SphereGeometry(6,32,12,0,Math.PI*2,0,Math.PI/2).translate(0,11,0),M.white));
+    const band=mesh(new THREE.CylinderGeometry(6.6,6.6,2.2,32),M.gold);band.position.y=8;g.add(band);
+    const conv=mesh(new THREE.BoxGeometry(8,5,6),M.white);conv.position.set(0,2.5,-17);g.add(conv); // power conversion module
+    // radiator wings, edge-on to the low Sun (normals along z), on both sides
+    [-1,1].forEach(sx=>{for(let i=0;i<4;i++){const x=sx*(28+i*15);
+        const p=mesh(new THREE.BoxGeometry(13,9,.3),M.white);p.position.set(x,6.5,0);g.add(p);
+        const pp=mesh(new THREE.BoxGeometry(13,.4,.4),M.gold);pp.position.set(x,11.2,0);g.add(pp);
+        [-5.5,5.5].forEach(o=>{const leg=mesh(new THREE.CylinderGeometry(.18,.18,2),M.darkSteel);leg.position.set(x+o,1,0);g.add(leg);});}
+      const header=mesh(new THREE.CylinderGeometry(.35,.35,72).rotateZ(Math.PI/2),M.gold);header.position.set(sx*55,11.2,0);g.add(header);
+      const riser=mesh(new THREE.CylinderGeometry(.4,.4,16).rotateZ(Math.PI/2),M.silver);riser.position.set(sx*14,9,0);g.add(riser);});
+    const rl=mesh(new THREE.SphereGeometry(.5,8,6),M.red,false,false);rl.position.y=17.3;g.add(rl);
+    // exclusion-zone markers
+    for(let i=0;i<10;i++){const a=i/10*Math.PI*2;const m=mesh(new THREE.CylinderGeometry(.15,.15,2.2,6),M.yellow);m.position.set(Math.cos(a)*38,1.1,Math.sin(a)*30);g.add(m);}
+    const pl=new THREE.PointLight(0xe8eeff,900,0,2);pl.position.set(0,14,-24);g.add(pl);
+    scene.add(g);}
   // settlement
   {const s=SITES.settle;const hm=new THREE.MeshStandardMaterial({color:0x9a968e,map:regTex,roughness:1});
     [[0,0,14],[30,10,10],[-22,18,9],[10,-26,8]].forEach(([dx,dz,r])=>{const g=new THREE.Group();g.position.set(s.x+dx,s.h,s.z+dz);
@@ -460,7 +475,7 @@ function buildPlant(){
       for(let k=0;k<6;k++){const lm=new THREE.MeshStandardMaterial({color:0,emissive:k%3?0x3d9bff:0x35ff8a,emissiveIntensity:3});const l=mesh(new THREE.BoxGeometry(.04,.07,.07),lm,false,false);l.position.set(-5.47,1.2+Math.floor(k/3)*.18,z-.5+(k%3)*.5);mh.add(l);U.leds.push(lm);}}
     const iL=new THREE.PointLight(0xdfe9ff,60,24,2);iL.position.set(0,8.2,0);mh.add(iL);
     // pit (cutaway) light for this shaft
-    const pl=new THREE.PointLight(0xe4ecff,0,0,2);pl.position.set(PX+24,G-80,uz);scene.add(pl);U.pitLight=pl;
+    if(ui%2==0){const pl=new THREE.PointLight(0xe4ecff,0,0,2);pl.position.set(PX+24,G-80,uz+20);scene.add(pl);U.pitLight=pl;}
     S.units.push(U);
   });
   // ---- cutaway section walls (only shown in cutaway)
@@ -476,7 +491,7 @@ function buildPlant(){
   const s3=mesh(new THREE.PlaneGeometry(PIT.z1-PIT.z0,D),M.strata,false,true);s3.position.set(PIT.x1,yM,0);s3.rotation.y=-Math.PI/2;sec.add(s3);
   const fl=mesh(new THREE.PlaneGeometry(w,PIT.z1-PIT.z0),M.strata,false,true);fl.rotation.x=-Math.PI/2;fl.position.set(PX+w/2,G-D,0);sec.add(fl);
   // 100 m travel dimension line on the section face
-  {const x=PX+.3,z=-44,y0=G-SHAFT_D+BED+1,y1=y0+TRAVEL;const lm=new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:.85});
+  {const x=PX+.3,z=(UNITS[2]+UNITS[3])/2,y0=G-SHAFT_D+BED+1,y1=y0+TRAVEL;const lm=new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:.85});
     const pts=[new V3(x,y0,z),new V3(x,y1,z),new V3(x,y0,z-2),new V3(x,y0,z+2),new V3(x,y1,z-2),new V3(x,y1,z+2)];
     sec.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([pts[0],pts[1],pts[2],pts[3],pts[4],pts[5]]),lm));S.dimMid=new V3(x,(y0+y1)/2,z);}
   // ---- maintenance robot climbing a guide rail in shaft 2 (far side rail)
@@ -499,19 +514,20 @@ function buildPlant(){
     const fl=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xffb080,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,opacity:0}));fl.scale.set(30,30,1);fl.position.set(gx,G-SHAFT_D+BED,gz);g.add(fl);S.ghost.flash=fl;}
   // ---- power cables + energy pulses
   const bx=PX-41;
-  const busXZ=[[bx,-90],[bx,90]];scene.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(groundPath(busXZ,.5)),20,.16,6),M.rubber,false,true));
+  const busXZ=[[bx,-165],[bx,180]];scene.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(groundPath(lineXZ(...busXZ,10),.5)),60,.16,6),M.rubber,false,true));
   UNITS.forEach(uz=>{const p=groundPath([[bx,uz],[PX-37,uz]],.5);scene.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p),4,.12,6),M.rubber));});
-  const comb=[-262,190];const cbox=mesh(new THREE.BoxGeometry(3,2,2),M.steel);cbox.position.set(comb[0],height(...comb)+1,comb[1]);scene.add(cbox);
-  const solXZ=[...lineXZ(comb,[-330,120]),...lineXZ([-330,120],[bx,92]).slice(1),...lineXZ([bx,92],[bx,-90],8).slice(1)];
-  S.solar=lutFrom(groundPath(solXZ,.7),1200);
-  const reaXZ=[...lineXZ([SITES.reactor.x-30,SITES.reactor.z+20],[bx-6,-110],14),...lineXZ([bx-6,-110],[bx,-90],4).slice(1),...lineXZ([bx,-90],[bx,90],8).slice(1)];
-  S.reactorLine=lutFrom(groundPath(reaXZ,.9),2000);
+  const comb=[-276,334];const cbox=mesh(new THREE.BoxGeometry(3,2,2),M.steel);cbox.position.set(comb[0],height(...comb)+1,comb[1]);scene.add(cbox);
+  // solar → (around the reactor's east side) → bus; reactor conversion module → bus
+  const solXZ=[...lineXZ(comb,[-268,300],6),...lineXZ([-268,300],[-268,205]).slice(1),...lineXZ([-268,205],[bx,182]).slice(1),...lineXZ([bx,182],[bx,-165],8).slice(1)];
+  S.solar=lutFrom(groundPath(solXZ,.7),1500);
+  const reaXZ=[...lineXZ([RX,RZ-20],[RX,215],6),...lineXZ([RX,215],[bx,190]).slice(1),...lineXZ([bx,190],[bx,-165],8).slice(1)];
+  S.reactorLine=lutFrom(groundPath(reaXZ,1.0),1500);
   const outXZ=[...lineXZ([bx-2,0],[-460,-180],10),...lineXZ([-460,-180],[SITES.settle.x+30,SITES.settle.z+30],14).slice(1)];
   S.out=lutFrom(groundPath(outXZ,.9),1500);
   [S.solar,S.reactorLine,S.out].forEach(l=>scene.add(mesh(new THREE.TubeGeometry(l.curve,800,.14,6),M.rubber,false,true)));
-  S.fSolar=new FlowLine(S.solar,45*7,0xffa531,1.9);S.fReactor=new FlowLine(S.reactorLine,80*7,0xffa531,2.0);S.fOut=new FlowLine(S.out,70*7,0x39f0ff,2.1);
+  S.fSolar=new FlowLine(S.solar,50*7,0xffa531,1.9);S.fReactor=new FlowLine(S.reactorLine,50*7,0xffa531,2.0);S.fOut=new FlowLine(S.out,70*7,0x39f0ff,2.1);
   // ---- people + rover for scale
-  S.astro=[makeAstronaut(),makeAstronaut()];S.astro[0].position.set(PX-18,G,92);S.astro[0].rotation.y=2.4;S.astro[1].position.set(PX-16,G,94);S.astro[1].rotation.y=-2;
+  S.astro=[makeAstronaut(),makeAstronaut()];S.astro[0].position.set(PX-18,G,164);S.astro[0].rotation.y=2.4;S.astro[1].position.set(PX-16,G,166);S.astro[1].rotation.y=-2;
   {const g=new THREE.Group();const body=mesh(new THREE.BoxGeometry(3.2,2.4,7.2),M.white);body.position.y=2.25;g.add(body);
     const win=mesh(new THREE.BoxGeometry(2.6,.9,.1),M.window);win.position.set(0,2.75,3.62);g.add(win);
     const rad=mesh(new THREE.BoxGeometry(2.8,.1,3),M.gold);rad.position.set(0,3.5,-1.4);g.add(rad);
@@ -526,11 +542,12 @@ function buildLabels(){
   S.labels=[
     {k:'GRAVITY',v:'1.62 m/s²',x:'vacuum · no air resistance',a:()=>new V3(PX,G+31,UNITS[0]),o:[-150,-90]},
     {k:'VERTICAL TRAVEL',v:'100 m',a:()=>S.dimMid,o:[-170,-40],under:true},
-    {k:'WEIGHTS',v:'4 × ~9,000 t sintered regolith',x:'~36,000 t in total · 10 m × 46 m each',a:()=>wMid(1),o:[150,-70],under:true},
-    {k:'LOWERING / RAISING SPEED',v:'9.3 mm/s ↓ · 2.8 mm/s ↑',a:()=>wTop(2),o:[150,-50],under:true},
-    {k:'OUTPUT POWER',v:'500 kW for 3 hours',x:'~150 kW motor-generator per unit',a:()=>new V3(PX-30,G+12,UNITS[1]),o:[-150,-80]},
-    {k:'DISCHARGE EFFICIENCY',v:'~92%',x:'generator 95% × sheaves & cables 98% × bearings 99%',a:()=>new V3(PX-30,G+10,UNITS[2]),o:[-170,70]},
-    {k:'MATERIAL SOURCE',v:'Local regolith · no water used',a:()=>new V3(PX+8,G+2,UNITS[3]),o:[120,60]},
+    {k:'WEIGHTS',v:'8 × ~9,000 t sintered regolith',x:'~72,000 t in total · 10 m × 46 m each',a:()=>wMid(3),o:[150,-70],under:true},
+    {k:'LOWERING / RAISING SPEED',v:'9.3 mm/s ↓ · 2.8 mm/s ↑',a:()=>wTop(4),o:[150,-50],under:true},
+    {k:'OUTPUT POWER',v:'1,000 kW for 3 hours',x:'8 units × ~150 kW motor-generator',a:()=>new V3(PX-30,G+12,UNITS[2]),o:[-150,-80]},
+    {k:'DISCHARGE EFFICIENCY',v:'~92%',x:'generator 95% × sheaves & cables 98% × bearings 99%',a:()=>new V3(PX-30,G+10,UNITS[5]),o:[-170,70]},
+    {k:'MATERIAL SOURCE',v:'Local regolith · no water used',a:()=>new V3(PX+8,G+2,UNITS[6]),o:[120,60]},
+    {k:'FISSION REACTOR',v:'~400 kWe · powers the 8 units',x:'between the solar field and the plant · radiators edge-on to the Sun',a:()=>new V3(RX,SITES.reactor.h+18,RZ),o:[-120,-90]},
     {k:'FREE-FALL COMPARISON',v:'18 m/s at the bottom after ~11 s',x:'',a:()=>new V3(S.ghost.x+5,S.ghost.y+W_H*.5,S.ghost.z),o:[170,-30],phys:true},
   ];
   const box=document.getElementById('labels');
@@ -540,14 +557,14 @@ function buildLabels(){
 // ---------------------------------------------------------------- simulation state & camera sequence
 const state={cine:true,shot:0,shotT:0,prevP:new V3(),prevQ:new V3(),lookQ:new V3(),modeTarget:1,g:0,f:.45,wb:0,cut:0,cutTarget:0,phys:false,labels:true,warp:600,time:0,mode:1};
 const wBottom=f=>G-SHAFT_D+BED+1+f*TRAVEL;
-const U2=()=>S.units[1].z;
+const U2=()=>S.units[3].z;
 const shots=[
-  {name:'01 · ESTABLISHING — FOUR HEADFRAMES ON THE SUNLIT RIM',dur:15,mode:1,cut:0,pose:t=>{const a=lerp(.62,.32,t);return {p:new V3(PX+Math.sin(a)*270,G+62-18*t,Math.cos(a)*270+10),q:new V3(PX-14,G+10,-30)};}},
+  {name:'01 · ESTABLISHING — SOLAR FIELD, REACTOR AND EIGHT HEADFRAMES ON THE SUNLIT RIM',dur:16,mode:1,cut:0,pose:t=>{const e=ease(t);return {p:new V3(lerp(PX+190,PX+150,e),G+lerp(135,105,e),lerp(640,580,e)),q:new V3(PX-50,G,lerp(170,40,e))};}},
   {name:'02 · HEADFRAME — SHEAVES AND TAUT WIRE ROPES',dur:13,mode:1,cut:0,pose:t=>{const e=ease(t);return {p:new V3(lerp(PX+60,PX+16,e),G+lerp(45,31,e),lerp(U2()+70,U2()+22,e)),q:new V3(PX-6,G+24,U2())};}},
   {name:'03 · SHAFT CUTAWAY — BRAKED DESCENT (DISCHARGE)',dur:15,mode:-1,cut:1,set:.97,pose:t=>{const y=state.wb+W_H*.5;return {p:new V3(PX+46,y+14,U2()+34),q:new V3(PX,y-4,U2())};}},
   {name:'04 · MACHINE HOUSE — WINCH DRUM, GEARBOX, MOTOR-GENERATOR',dur:14,mode:-1,cut:1,set:.7,pose:t=>{const c=new V3(PX-26,G+3.5,U2()+1.5);const a=lerp(-.95,.35,ease(t));return {p:c.clone().add(new V3(Math.cos(a)*15,6,Math.sin(a)*15)),q:c};}},
-  {name:'05 · PHYSICS CHECK — BRAKED DESCENT vs FREE FALL',dur:16,mode:-1,cut:1,phys:true,set:.6,pose:t=>({p:new V3(PX+150,G-72+6*t,30),q:new V3(PX+10,G-74,UNITS[0]+4)})},
-  {name:'06 · FULL PLANT — CHARGING, WEIGHTS RISING',dur:16,mode:1,cut:1,set:.08,pose:t=>{const e=ease(t);return {p:new V3(lerp(PX+70,PX+330,e),G+lerp(30,190,e),lerp(-40,260,e)),q:new V3(PX-10,G-lerp(60,30,e),0)};}},
+  {name:'05 · PHYSICS CHECK — BRAKED DESCENT vs FREE FALL',dur:16,mode:-1,cut:1,phys:true,set:.6,pose:t=>({p:new V3(PX+150,G-72+6*t,UNITS[0]+96),q:new V3(PX+10,G-74,UNITS[0]+4)})},
+  {name:'06 · FULL PLANT — CHARGING, WEIGHTS RISING',dur:16,mode:1,cut:1,set:.08,pose:t=>{const e=ease(t);return {p:new V3(lerp(PX+70,PX+330,e),G+lerp(30,190,e),lerp(-40,-330,e)),q:new V3(PX-20,G-lerp(60,15,e),lerp(0,110,e))};}},
 ];
 function startShot(i){state.prevP.copy(camera.position);state.prevQ.copy(state.lookQ);state.shot=i;state.shotT=0;const s=shots[i];
   state.modeTarget=s.mode;state.cutTarget=s.cut;state.phys=!!s.phys;if(s.phys)S.ghost.t=0;if(s.set!==undefined)state.f=s.set;
@@ -584,19 +601,20 @@ function updateLabels(){
   svg.innerHTML=html;
 }
 function updateLive(){
-  const f=state.f,g=state.g;const E=4*9000e3*G_ACC*TRAVEL*f/3.6e9; // MWh stored
+  const f=state.f,g=state.g;const E=NU*9000e3*G_ACC*TRAVEL*f/3.6e9; // MWh stored
   const rising=g>.02,falling=g<-.02;const speed=rising?2.78*g:falling?9.26*-g:0;
-  const P=rising?176*g:falling?500*-g:0;
+  const P=rising?352*g:falling?1000*-g:0;
   liveEl.innerHTML=
    `HEIGHT OF WEIGHTS <b>${(f*TRAVEL).toFixed(1)} m / 100 m</b><span class="lvl"><i style="width:${f*100}%"></i></span><br>`+
-   `STORED ENERGY <b>${E.toFixed(2)} MWh / 1.63</b><br>`+
+   `STORED ENERGY <b>${E.toFixed(2)} MWh / 3.26</b><br>`+
    `DELIVERABLE (92%) <b>${(E*.92).toFixed(2)} MWh</b><br>`+
    `SPEED <b>${speed.toFixed(1)} mm/s ${rising?'▲':falling?'▼':'·'}</b><br>`+
    `${falling?'GENERATOR OUTPUT':'MOTOR INPUT'} <b>${P.toFixed(0)} kW</b><br>`+
    `CABLE TENSION / UNIT <b>14.7 MN · taut</b><hr>`+
    `ENERGY PER TONNE · 100 m <b>162 kJ · 0.045 kWh</b><br>`+
-   `STORED / DELIVERED <b>~1.63 / 1.5 MWh</b><br>`+
-   `CHARGING <b>~1.76 MWh · 176 kW · 10 h</b><br>`+
+   `STORED / DELIVERED <b>~3.26 / 3.0 MWh</b><br>`+
+   `CHARGING <b>~3.52 MWh · 352 kW · 10 h</b><br>`+
+   `CHARGING SOURCE <b>reactor ~400 kWe + solar</b><br>`+
    `ROUND-TRIP EFFICIENCY <b>~85%</b><br>`+
    `LUNAR GRAVITY <b>1.62 m/s²</b>`;
 }
@@ -620,7 +638,7 @@ function tick(){
     U.ropeV.forEach(r=>{r.position.y=top;r.scale.y=G+25+3.6-top;});
     U.drum.rotation.z+=ropeSpeed/2.2*dt;U.sheaves.forEach(s=>s.rotation.z-=ropeSpeed/3*dt);U.fan.rotation.z+=ropeSpeed/2.2*dt*12;
     U.leds.forEach((m,k)=>m.emissiveIntensity=(Math.sin(t*(1.3+k*.37)+k+i)>.2)?3:.4);
-    U.pitLight.intensity=4200*cs;});
+    if(U.pitLight)U.pitLight.intensity=5000*cs;});
   // energy pulses
   const chg=g>.02?g:0,dis=g<-.02?-g:0;
   S.fSolar.update(dt,26,chg*1.3);S.fReactor.update(dt,30,chg*1.1);S.fOut.update(dt,30,dis*1.4);
@@ -636,7 +654,7 @@ function tick(){
     gh.y=top-.5*G_ACC*tt*tt;gh.body.position.set(gh.x,gh.y,gh.z);const v=G_ACC*tt;
     gh.ticks.forEach((r,k)=>r.material.opacity=tt>=k+1?.75:0);
     gh.flash.material.opacity=gh.t>=tf?Math.max(0,1-(gh.t-tf)*1.2):0;
-    const L=S.labels[7];if(L.xe)L.xe.textContent=gh.t<tf?`t = ${tt.toFixed(1)} s · v = ${v.toFixed(1)} m/s · braked weight moved ${(tt*9.26).toFixed(0)} mm`:`impact at ${v.toFixed(1)} m/s — energy lost, not used for generation`;
+    const L=S.labels.find(l=>l.phys);if(L.xe)L.xe.textContent=gh.t<tf?`t = ${tt.toFixed(1)} s · v = ${v.toFixed(1)} m/s · braked weight moved ${(tt*9.26).toFixed(0)} mm`:`impact at ${v.toFixed(1)} m/s — energy lost, not used for generation`;
     if(gh.t>tf+3.5)gh.t=0;}
   // ballistic dust kicked up by the astronauts
   const D=S.dust;D.timer-=dt;if(D.timer<0){D.timer=1.6+rand()*2.2;const a=S.astro[rand()<.5?0:1].position;
@@ -655,7 +673,7 @@ function tick(){
   else if(g<-.5){mt.textContent='▼ DISCHARGING · GENERATING';mt.style.color='#4ff2ff';}
   else{mt.textContent=state.f>=1&&state.modeTarget>0?'■ STANDBY · FULLY CHARGED':state.f<=0&&state.modeTarget<0?'■ STANDBY · FULLY DISCHARGED':'⇅ BRAKES HOLDING · MODE CHANGE';mt.style.color='#fff';}
   bar.style.width=(state.f*100)+'%';bar.style.background=state.modeTarget>0?'#ffb547':'#4ff2ff';
-  sub.textContent=state.modeTarget>0?'SURPLUS SOLAR + REACTOR → MOTORS → 4 × 9,000 t RAISED':'GENERATORS BRAKE THE DESCENT → 500 kW TO SETTLEMENT';
+  sub.textContent=state.modeTarget>0?'REACTOR + SURPLUS SOLAR → MOTORS → 8 × 9,000 t RAISED':'GENERATORS BRAKE THE DESCENT → 1,000 kW TO SETTLEMENT';
   $('clock').innerHTML=state.modeTarget>0?`T+ ${hms(state.f*36000)}<small>OF 10:00:00 CHARGE</small>`:`T+ ${hms((1-state.f)*10800)}<small>OF 03:00:00 DISCHARGE</small>`;
   updateLabels();liveTimer-=dt;if(liveTimer<0){liveTimer=.2;updateLive();}
   renderer.render(scene,camera);requestAnimationFrame(tick);
